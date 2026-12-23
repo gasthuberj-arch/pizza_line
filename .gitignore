@@ -21,3 +21,6 @@ pizza_line-*.tar
 
 # Temporary files, for example, from tests.
 /tmp/
+
+# Direnv
+/.direnv/

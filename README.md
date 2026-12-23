@@ -6,6 +6,12 @@ See [PLAN.md](PLAN.md) for the full specification, invariants, state transitions
 
 ## Development
 
+Requires Elixir 1.20+ and Erlang/OTP 29. With Nix (or `direnv`):
+
+```bash
+nix develop   # or: direnv allow
+```
+
 ```bash
 mix format --check-formatted
 mix compile --warnings-as-errors
