@@ -52,6 +52,7 @@ Each oven in `state.ovens` maps `oven_id => oven_state`:
 * `state.replies` maps `request_id => reply`.
 * When a `request_id` is seen again, `step/2` immediately returns `{state, cached_reply}` with zero state mutation.
 * Clients must not reuse a `request_id` for a different payload. Polling again after `:wait` requires a new `request_id`.
+* `state.replies` is an unbounded map in the Elixir reference model. For bounded-memory / hard-WCET targets (such as the Rust port), replace it with a fixed-capacity ring buffer (last `K` requests) or a per-oven last-`request_id` slot (`O(1)` time, `O(ovens)` memory).
 
 ## Event & Reply Contract
 
@@ -115,16 +116,19 @@ Key edge cases:
 * **Phase 3 (10,000-request harness):** Account for `:disk_log.sync/1` fsync latency when recording `> 50 ms` replies; run either larger order/dough counts, multiple episodes, or intentional retry/late-message storms on 10 orders.
 * **Phase 4 (Lynx):** Draw `request_id` from a small finite set in the model-checking harness to avoid state-space explosion while keeping `step/2` agnostic to ID type. Keeping `last_state == nil` outside `:unknown` collapses `queued -> held -> queued` back to the same state.
 
-## Milestone 0 (Start Here)
+## Milestone 0 (Done)
 
-Implement only the `ask` event and verify Invariants 1 and 3 (plus Invariant 2 dough uniqueness since dough balls are explicitly tracked):
+Completed: `ask` event with Invariants 1–3, unit and randomized trace tests, Elixir 1.20.4 / OTP 29 Nix flake, and GitHub Actions CI.
+
+Scope delivered:
 
 * State tracks `order_order`, `orders`, `ovens`, `available_dough`, and `replies` (`request_id => reply`).
 * Verify idempotency (repeated `request_id` for both `{:bake, ...}` and `:wait`), single-release, and dough uniqueness before adding the remaining 6 events.
 
 ## Follow-on Work
 
-* **Rust Port:** Export Elixir test runs as JSON; implement `step` in Rust and assert identical outputs.
+* **Rust Port & Static WCET / Real-Time Bounds:** Export Elixir test runs as JSON; implement `step` in Rust and assert identical outputs. Target `no_std` / zero heap allocation (fixed-size arrays for orders, ovens, and a bounded reply cache) with statically bounded loops so `step` is amenable to hard WCET analysis (e.g., AbsInt aiT, OTAWA, Platin, or cycle-accurate MCU profiling), keeping I/O (OPC UA sockets, persistence/NVRAM vs. POSIX `fsync`) outside the pure `step` budget. Split responsibility explicitly: Elixir/BEAM + Linux proves functional correctness and measures soft real-time tail latency (p50/p99/max); the bounded Rust port targets hard WCET.
+* **Reusable Verification Kernel (Rule of Two/Three):** Do not extract after `pizza_line` alone. After building a second distinct domain, extract only the shared runtime and verification harness (not a generic config DSL) behind a small Elixir Behaviour (`init`, `step`, `check_invariants`, `event_generator`) covering idempotency, crash-safe WAL replay, StreamData + fault injection, and JSON conformance trace export. Longer-term productization path: wrap around a concrete protocol vertical (e.g., black-box OPC UA / PLC verifier + operator UI for `:unknown` quarantine and replay), paired with AI-assisted spec drafting anchored by deterministic verification.
 * **OPC UA:** Wire the Rust binary to the `async-opcua` sample server.
 * **Quint Spec:** Model two kitchens sharing one order queue to expose race conditions causing double-release.
 
